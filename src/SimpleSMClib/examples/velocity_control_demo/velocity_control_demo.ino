@@ -6,6 +6,7 @@ SimpleSmartMotor motor(Wire,0x0A); // Declare motor object
 
 float target_speed= 60.0f; // Set target speed [rpm]
 
+
 void setup() {
     Serial.begin(9600);
     while(!Serial);
