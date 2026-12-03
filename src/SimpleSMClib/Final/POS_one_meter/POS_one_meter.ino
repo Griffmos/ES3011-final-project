@@ -5,18 +5,33 @@
 SimpleSmartMotor leftMotor(Wire,0x0A); // Declare leftMotor object
 SimpleSmartMotor rightMotor(Wire,0x0B); // Declare rightMotor object
 
-const float WHEEL_DIAMETER = 0.060;
-const float TRACK_WIDTH = 0.0948; //mm
+//library requests
+// reset integral windup
+//make changing PID gains not re-home
+
+const float WHEEL_DIAMETER = 0.070;
+const float TRACK_WIDTH = 0.1425; //mm, measured 0.116
 
 
-const float AT_POS_THRESHOLD = 10;
+const float AT_POS_THRESHOLD = 50;
 const float OFF_ANGLE_THRESHOLD = 50; //encoder units
-const float OFF_ANGLE_MOVEMENT_FACTOR = 100; //encoder units
+const float OFF_ANGLE_MOVEMENT_FACTOR = 200; //encoder units
 
 float targetDist = 1; //meters
 
 float targetPosL = 0;
 float targetPosR = 0;
+
+float POST_ROTATION_DELTA_OFFSET = 0;
+
+float LK_P = 0.25;
+float LK_I = 0.01;
+float LK_D = 0.005;
+
+float RK_P = 0.18;
+float RK_I = 0.01;
+float RK_D = 0.001;
+
 
 
 
@@ -45,11 +60,10 @@ void setDesiredRobotPos(float targetPosL, float targetPosR){ //meters
 }
 
 //1 is forward, -1 is backward
-void correctHeading(float lPos, float rPos, int dir){
+void correctHeading(float lPos, float rPos){
 
-    float desiredLPos = lPos + dir * OFF_ANGLE_MOVEMENT_FACTOR;
-    float desiredRPos = - (rPos + dir * OFF_ANGLE_MOVEMENT_FACTOR);
-
+    float desiredLPos = lPos +  OFF_ANGLE_MOVEMENT_FACTOR;
+    float desiredRPos = - (rPos +  OFF_ANGLE_MOVEMENT_FACTOR);
 
     leftMotor.write_angle(desiredLPos);
     rightMotor.write_angle(desiredRPos);
@@ -57,6 +71,7 @@ void correctHeading(float lPos, float rPos, int dir){
     while (abs(leftMotor.read_feedback()- desiredLPos) > AT_POS_THRESHOLD
          || abs(rightMotor.read_feedback() - desiredRPos) > AT_POS_THRESHOLD){
             //keep stuck in loop
+        
     }
 }
 
@@ -64,8 +79,13 @@ void rotateDegrees(float degrees){
     
     float wheelDist = TRACK_WIDTH/2 * (degrees * M_PI/180);
 
-    float desiredLPos = distanceToDegrees(wheelDist) + leftMotor.read_feedback();
-    float desiredRPos = distanceToDegrees(wheelDist) + rightMotor.read_feedback();
+    float desiredLPos = distanceToDegrees(wheelDist);
+    float desiredRPos = distanceToDegrees(wheelDist);
+
+    //undo integral windup and custom tune
+    leftMotor.tune_pos_pid(0.5, 0, 0.1); //  Set position controller gains
+    rightMotor.tune_pos_pid(0.5,0, 0.1); //  Set position controller gains
+
 
     leftMotor.write_angle(desiredLPos);
     rightMotor.write_angle(desiredRPos);
@@ -73,11 +93,14 @@ void rotateDegrees(float degrees){
 
     while (fabs(leftMotor.read_feedback() - desiredLPos) > AT_POS_THRESHOLD
          || fabs(rightMotor.read_feedback() - desiredRPos) > AT_POS_THRESHOLD){
-            //keep stuck in loop
-            Serial.print(fabs(leftMotor.read_feedback() - desiredLPos));
-            Serial.print(" : ");
-            Serial.println(fabs(rightMotor.read_feedback() - desiredRPos));
+         
     }
+}
+
+void resetTune(){
+    leftMotor.tune_pos_pid(LK_P,LK_I,LK_D); //  Set position controller gains
+    rightMotor.tune_pos_pid(RK_P,RK_I,RK_D); //  Set position controller gains
+    
 }
 
 void setup() {
@@ -88,11 +111,9 @@ void setup() {
     leftMotor.begin(); // Init smartmotor
     rightMotor.begin();
     
-    leftMotor.tune_pos_pid(2.0f,0.0f,0.0f); //  Set position controller gains
-    rightMotor.tune_pos_pid(2.0f,0.0f,0.0f); //  Set position controller gains
-
+    resetTune();
     
-    delay(5000); // Wait for 5 seconds
+    delay(2500); // Wait for 5 seconds
 
     targetPosL = targetDist;
     targetPosR = targetDist;
@@ -106,11 +127,16 @@ float lastPrintTime = millis();
 
 
 void printOuts() {
+    Serial.print("L: ");
     Serial.print(distanceToDegrees(targetPosL)); // Print target angle
-    Serial.print(" <- L: ");
+    Serial.print(" <- ");
     Serial.print(leftMotor.read_feedback());
     Serial.print(" R: ");
-    Serial.println(rightMotor.read_feedback());
+    Serial.print(distanceToDegrees(targetPosR));
+    Serial.print(" <- ");
+    Serial.print(rightMotor.read_feedback());
+    Serial.print(" Misc: ");
+    Serial.println(POST_ROTATION_DELTA_OFFSET);
 
     // Serial.print( (abs(lPos - distanceToDegrees(targetPosL)) < AT_POS_THRESHOLD));
     // Serial.print((abs(rPos + distanceToDegrees(targetPosR)) < AT_POS_THRESHOLD));
@@ -120,6 +146,21 @@ void printOuts() {
     lastPrintTime = millis();
 }
 
+void serialPlot(){
+    Serial.print("LTarget:");
+    Serial.print(distanceToDegrees(targetPosL));
+    Serial.print(",");
+    Serial.print("RTarget:");
+    Serial.print(distanceToDegrees(targetPosR));
+    Serial.print(",");
+    Serial.print("LPos:");
+    Serial.print(leftMotor.read_feedback());
+    Serial.print(",");
+    Serial.print("RPos:");
+    Serial.println(-rightMotor.read_feedback());
+
+
+}
 
 void loop() {
 
@@ -129,18 +170,22 @@ void loop() {
     if (!rotatingComplete && (fabs(lPos - distanceToDegrees(targetPosL)) < AT_POS_THRESHOLD) && (fabs(rPos - distanceToDegrees(targetPosR)) < AT_POS_THRESHOLD)){
         rotateDegrees(180);
         rotatingComplete = true;
-        targetPosL = degreesToDistance(leftMotor.read_feedback()) + 1; //meters
-        targetPosR = degreesToDistance(rightMotor.read_feedback()) - 1; //meters
+        delay(250);
+        leftMotor.home();
+        rightMotor.home();
+        
+        resetTune();
+        setDesiredRobotPos(targetPosL, targetPosR);
     }
         
 
-    if (lPos - rPos > OFF_ANGLE_THRESHOLD){ //we have too much left motor position
-        correctHeading(lPos, lPos, rotatingComplete ? -1 : 1);
+    if ( (lPos - rPos) > OFF_ANGLE_THRESHOLD){ //we have too much left motor position
+        correctHeading(lPos, lPos);
         setDesiredRobotPos(targetPosL, targetPosR);
     }
 
-    else if (rPos - lPos > OFF_ANGLE_THRESHOLD){ //we have too much right motor position
-        correctHeading(lPos, lPos, rotatingComplete ? -1 : 1);
+    else if ( (rPos - lPos) > OFF_ANGLE_THRESHOLD){ //we have too much right motor position
+        correctHeading(rPos, rPos);
         setDesiredRobotPos(targetPosL, targetPosR);
     }
     
@@ -152,7 +197,7 @@ void loop() {
 
     //delaying printing only
     if (millis() - lastPrintTime > printDelay){
-        printOuts();
+        serialPlot();
     }
 
 } 
