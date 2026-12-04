@@ -12,8 +12,8 @@ const float TRACK_WIDTH = 0.116;                     //mm, measured 0.116
 const float AT_TARGET_THRESHOLD = 0.01;             // meters
 const float AT_ANGLE_THRESHOLD = 0.01;              //rots
 
-const float targetPos = 0.25;                        // meters
-const float targetRPM = 30.0;
+const float targetPos = 1.0;                        // meters
+const float targetRPM = 80.0;
 const float targetRotations = 0.5;                   //rotations for 180 deg turn
 
 const unsigned long PRINT_DELAY = 20;               // ms
@@ -37,13 +37,18 @@ void setDesiredRobotVel() {
 
 void turnRotations(float headingRotations) {
 
+    resetTune();
+
     float lRots = 0;
     float rRots = 0; 
 
     float targetWheelRots = headingRotations * TRACK_WIDTH/WHEEL_DIAMETER;
 
-    leftMotor.write_rpm(targetRPM);
-    rightMotor.write_rpm(targetRPM);
+    leftMotor.tune_vel_pid(7.0f, 0.0f, 0.05f);
+    rightMotor.tune_vel_pid(7.0f, 0.0f, 0.05f);
+
+    leftMotor.write_rpm(30);
+    rightMotor.write_rpm(30);
 
     while (fabs(lRots - targetWheelRots) > AT_ANGLE_THRESHOLD || fabs(rRots - targetWheelRots) > AT_ANGLE_THRESHOLD ){
         unsigned long now = millis();
@@ -63,9 +68,9 @@ void turnRotations(float headingRotations) {
         lRots = lRots += lRPM/60.0f * dt; 
         rRots = rRots += rRPM/60.0f * dt;
 
-        Serial.print(lRots);
-        Serial.print("\t");
-        Serial.println(rRots);
+        // Serial.print(lRots);
+        // Serial.print("\t");
+        // Serial.println(rRots);
 
 
 
@@ -82,8 +87,8 @@ void stopRobot() {
 
 void resetTune(){
 
-    leftMotor.tune_vel_pid(6.0f, 0.0f, 0.0f);
-    rightMotor.tune_vel_pid(6.0f, 0.0f, 0.0f);
+    leftMotor.tune_vel_pid(15.0f, 9.0f, 0.05f);
+    rightMotor.tune_vel_pid(15.0f, 9.0f, 0.05f);
 }
 
 void setup() {
