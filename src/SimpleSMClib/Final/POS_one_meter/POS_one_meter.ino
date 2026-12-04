@@ -10,11 +10,11 @@ SimpleSmartMotor rightMotor(Wire,0x0B); // Declare rightMotor object
 //make changing PID gains not re-home
 
 const float WHEEL_DIAMETER = 0.070;
-const float TRACK_WIDTH = 0.1425; //mm, measured 0.116
+const float TRACK_WIDTH = 0.15; //mm, measured 0.116
 
 
 const float AT_POS_THRESHOLD = 50;
-const float OFF_ANGLE_THRESHOLD = 50; //encoder units
+const float OFF_ANGLE_THRESHOLD = 75; //encoder units
 const float OFF_ANGLE_MOVEMENT_FACTOR = 200; //encoder units
 
 float targetDist = 1; //meters
@@ -25,17 +25,18 @@ float targetPosR = 0;
 float POST_ROTATION_DELTA_OFFSET = 0;
 
 float LK_P = 0.25;
-float LK_I = 0.01;
+float LK_I = 0.010;
 float LK_D = 0.005;
 
-float RK_P = 0.18;
-float RK_I = 0.01;
-float RK_D = 0.001;
+float RK_P = 0.15;
+float RK_I = 0.0125;
+float RK_D = 0.000;
 
 
 
 
 bool rotatingComplete = false;
+bool routineDone = false;
 
 const float printDelay = 20; //ms
 
@@ -62,16 +63,22 @@ void setDesiredRobotPos(float targetPosL, float targetPosR){ //meters
 //1 is forward, -1 is backward
 void correctHeading(float lPos, float rPos){
 
-    float desiredLPos = lPos +  OFF_ANGLE_MOVEMENT_FACTOR;
-    float desiredRPos = - (rPos +  OFF_ANGLE_MOVEMENT_FACTOR);
+    
+    float desiredLAngle = lPos +  OFF_ANGLE_MOVEMENT_FACTOR;
+    float desiredRAngle = - (rPos +  OFF_ANGLE_MOVEMENT_FACTOR);
 
-    leftMotor.write_angle(desiredLPos);
-    rightMotor.write_angle(desiredRPos);
+    leftMotor.write_angle(desiredLAngle);
+    rightMotor.write_angle(desiredRAngle);
+   
 
-    while (abs(leftMotor.read_feedback()- desiredLPos) > AT_POS_THRESHOLD
-         || abs(rightMotor.read_feedback() - desiredRPos) > AT_POS_THRESHOLD){
+
+    //undo integral windup and custom tune
+
+
+    while (abs(leftMotor.read_feedback()- desiredLAngle) > AT_POS_THRESHOLD
+         || abs(rightMotor.read_feedback() - desiredRAngle) > AT_POS_THRESHOLD){
             //keep stuck in loop
-        
+        Serial.println("HERE");
     }
 }
 
@@ -167,27 +174,67 @@ void loop() {
     float lPos = leftMotor.read_feedback();
     float rPos = -rightMotor.read_feedback();
 
-    if (!rotatingComplete && (fabs(lPos - distanceToDegrees(targetPosL)) < AT_POS_THRESHOLD) && (fabs(rPos - distanceToDegrees(targetPosR)) < AT_POS_THRESHOLD)){
-        rotateDegrees(180);
-        rotatingComplete = true;
-        delay(250);
-        leftMotor.home();
-        rightMotor.home();
-        
-        resetTune();
-        setDesiredRobotPos(targetPosL, targetPosR);
-    }
-        
+    if (!routineDone){
+        if ( (fabs(lPos - distanceToDegrees(targetPosL)) < AT_POS_THRESHOLD) && (fabs(rPos - distanceToDegrees(targetPosR)) < AT_POS_THRESHOLD) ){
+            if (!rotatingComplete){
+                rotateDegrees(180);
+                rotatingComplete = true;
+                delay(250);
+                leftMotor.home();
+                rightMotor.home();
+                
+                resetTune();
+                targetPosL = targetDist;
+                targetPosR = targetDist;
 
-    if ( (lPos - rPos) > OFF_ANGLE_THRESHOLD){ //we have too much left motor position
-        correctHeading(lPos, lPos);
-        setDesiredRobotPos(targetPosL, targetPosR);
+                setDesiredRobotPos(targetPosL, targetPosR);
+            }
+            else{
+                resetTune();
+                setDesiredRobotPos(0,0);
+                routineDone = true;
+            }
+        }
+
+        
+        if ( (lPos - rPos) > OFF_ANGLE_THRESHOLD){ //we have too much left motor position
+
+
+            correctHeading(lPos, lPos);
+
+            resetTune();
+
+
+            lPos = leftMotor.read_feedback();
+            rPos = -rightMotor.read_feedback();
+
+            targetPosL = targetPosL - degreesToDistance(lPos);
+            targetPosR = targetPosR - degreesToDistance(rPos);
+
+
+            setDesiredRobotPos(targetPosL, targetPosR);
+        }
+
+        else if ( (rPos - lPos) > OFF_ANGLE_THRESHOLD){ //we have too much right motor position
+
+
+
+            correctHeading(rPos, rPos);
+
+            resetTune();
+
+
+            lPos = leftMotor.read_feedback();
+            rPos = -rightMotor.read_feedback();
+
+            targetPosL = targetPosL - degreesToDistance(lPos);
+            targetPosR = targetPosR - degreesToDistance(rPos);
+
+            setDesiredRobotPos(targetPosL, targetPosR);
+        }
     }
 
-    else if ( (rPos - lPos) > OFF_ANGLE_THRESHOLD){ //we have too much right motor position
-        correctHeading(rPos, rPos);
-        setDesiredRobotPos(targetPosL, targetPosR);
-    }
+    
     
 
     
