@@ -5,16 +5,21 @@
 SimpleSmartMotor leftMotor(Wire, 0x0A);
 SimpleSmartMotor rightMotor(Wire, 0x0B);
 
-const float WHEEL_DIAMETER = 0.060;                 // meters
+const float WHEEL_DIAMETER = 0.070;                 // meters
 const float WHEEL_CIRCUMFERENCE = WHEEL_DIAMETER * M_PI;
-const float AT_TARGET_THRESHOLD = 0.01;             // meters
+const float TRACK_WIDTH = 0.116;                     //mm, measured 0.116
 
-const float targetPos = 1.0;                        // meters
+const float AT_TARGET_THRESHOLD = 0.01;             // meters
+const float AT_ANGLE_THRESHOLD = 0.01;              //rots
+
+const float targetPos = 0.25;                        // meters
 const float targetRPM = 30.0;
+const float targetRotations = 0.5;                   //rotations for 180 deg turn
 
 const unsigned long PRINT_DELAY = 20;               // ms
 
 float currentPos = 0.0;
+bool completedRotation = false;
 bool atTarget = false;
 
 unsigned long lastPrintTime = 0;
@@ -30,9 +35,55 @@ void setDesiredRobotVel() {
     rightMotor.write_rpm(-targetRPM);   // this motor is inverted
 }
 
+void turnRotations(float headingRotations) {
+
+    float lRots = 0;
+    float rRots = 0; 
+
+    float targetWheelRots = headingRotations * TRACK_WIDTH/WHEEL_DIAMETER;
+
+    leftMotor.write_rpm(targetRPM);
+    rightMotor.write_rpm(targetRPM);
+
+    while (fabs(lRots - targetWheelRots) > AT_ANGLE_THRESHOLD || fabs(rRots - targetWheelRots) > AT_ANGLE_THRESHOLD ){
+        unsigned long now = millis();
+        float dt = (now - lastLoopTime) / 1000.0f;   // seconds
+        lastLoopTime = now;
+
+        float lRPM = leftMotor.read_feedback();
+        float rRPM = rightMotor.read_feedback();
+
+        if (fabs(lRots - targetWheelRots) <= AT_ANGLE_THRESHOLD ){
+            leftMotor.write_rpm(0);
+        }
+        if (fabs(rRots - targetWheelRots) <= AT_ANGLE_THRESHOLD) {
+            rightMotor.write_rpm(0);
+        }
+
+        lRots = lRots += lRPM/60.0f * dt; 
+        rRots = rRots += rRPM/60.0f * dt;
+
+        Serial.print(lRots);
+        Serial.print("\t");
+        Serial.println(rRots);
+
+
+
+    }
+
+    stopRobot();
+
+}
+
 void stopRobot() {
     leftMotor.write_rpm(0);
     rightMotor.write_rpm(0);
+}
+
+void resetTune(){
+
+    leftMotor.tune_vel_pid(6.0f, 0.0f, 0.0f);
+    rightMotor.tune_vel_pid(6.0f, 0.0f, 0.0f);
 }
 
 void setup() {
@@ -43,8 +94,7 @@ void setup() {
     leftMotor.begin();
     rightMotor.begin();
 
-    leftMotor.tune_vel_pid(6.0f, 0.0f, 0.0f);
-    rightMotor.tune_vel_pid(6.0f, 0.0f, 0.0f);
+    resetTune();
 
     stopRobot();
     delay(1000);
@@ -58,7 +108,24 @@ void printOuts(float lRPM, float rRPM) {
     Serial.print(lRPM);       Serial.print('\t');
     Serial.print(rRPM);       Serial.print('\t');
     Serial.println(currentPos);
-    lastPrintTime = millis();
+}
+
+void serialPlot(float lRPM, float rRPM){
+    Serial.print("targetPos:");
+    Serial.print(targetPos);
+    Serial.print(",");
+    Serial.print("currentPos:");
+    Serial.print(currentPos);
+    Serial.print(",");
+    Serial.print("targetRPM:");
+    Serial.print(targetRPM);
+    Serial.print(",");
+    Serial.print("lRPM:");
+    Serial.print(lRPM);
+    Serial.print(",");
+    Serial.print("rRPM:");
+    Serial.println(rRPM);
+    
 }
 
 void loop() {
@@ -78,7 +145,23 @@ void loop() {
         atTarget = true;
     }
 
+    if (atTarget && !completedRotation){
+        turnRotations(targetRotations);
+        completedRotation=true;
+
+        resetTune();
+        atTarget = false;
+        currentPos = 0;
+
+        setDesiredRobotVel();
+
+
+    }
+
     if (now - lastPrintTime >= PRINT_DELAY) {
-        printOuts(lRPM, rRPM);
+        // printOuts(lRPM, rRPM);
+        serialPlot(lRPM, rRPM);
+        lastPrintTime = millis();
+
     }
 }

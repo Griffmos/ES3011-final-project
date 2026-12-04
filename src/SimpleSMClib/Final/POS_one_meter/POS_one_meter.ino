@@ -150,7 +150,6 @@ void printOuts() {
 
     // Serial.println(rotatingComplete)
 
-    lastPrintTime = millis();
 }
 
 void serialPlot(){
@@ -245,6 +244,8 @@ void loop() {
     //delaying printing only
     if (millis() - lastPrintTime > printDelay){
         serialPlot();
+        lastPrintTime = millis();
+
     }
 
 } 
