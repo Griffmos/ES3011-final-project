@@ -12,11 +12,15 @@ const float TRACK_WIDTH = 0.116;                     //mm, measured 0.116
 const float AT_TARGET_THRESHOLD = 0.01;             // meters
 const float AT_ANGLE_THRESHOLD = 0.01;              //rots
 
+const float maxRPM = 80.0;
+
 const float targetPos = 1.0;                        // meters
-const float targetRPM = 80.0;
+float targetRPM = 40.0;
 const float targetRotations = 0.5;                   //rotations for 180 deg turn
 
 const unsigned long PRINT_DELAY = 20;               // ms
+
+const float rampDistance = 0.25;
 
 float currentPos = 0.0;
 bool completedRotation = false;
@@ -44,7 +48,7 @@ void turnRotations(float headingRotations) {
 
     float targetWheelRots = headingRotations * TRACK_WIDTH/WHEEL_DIAMETER;
 
-    leftMotor.tune_vel_pid(7.0f, 0.0f, 0.05f);
+    leftMotor.tune_vel_pid(7+.0f, 0.0f, 0.05f);
     rightMotor.tune_vel_pid(7.0f, 0.0f, 0.05f);
 
     leftMotor.write_rpm(30);
@@ -87,8 +91,8 @@ void stopRobot() {
 
 void resetTune(){
 
-    leftMotor.tune_vel_pid(15.0f, 9.0f, 0.05f);
-    rightMotor.tune_vel_pid(15.0f, 9.0f, 0.05f);
+    leftMotor.tune_vel_pid(12.0f, 0.0f, 0.0f);
+    rightMotor.tune_vel_pid(12.0f, 0.0f, 0.0f);
 }
 
 void setup() {
@@ -148,6 +152,7 @@ void loop() {
     if (!atTarget && currentPos >= targetPos - AT_TARGET_THRESHOLD) {
         stopRobot();
         atTarget = true;
+
     }
 
     if (atTarget && !completedRotation){
@@ -162,6 +167,31 @@ void loop() {
 
 
     }
+    else if (atTarget && completedRotation){
+        stopRobot();
+
+    }
+
+
+    // ramping up
+    if (currentPos < rampDistance){
+
+        Serial.println("HERE");
+
+        targetRPM = maxRPM * currentPos/rampDistance + 40;
+
+        setDesiredRobotVel();
+    }
+
+    // ramping down
+    else if (currentPos > (targetPos - rampDistance)){
+
+        targetRPM = maxRPM * (targetPos - currentPos)/rampDistance;
+
+        setDesiredRobotVel();
+    }
+
+
 
     if (now - lastPrintTime >= PRINT_DELAY) {
         // printOuts(lRPM, rRPM);
