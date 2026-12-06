@@ -55,8 +55,8 @@ void turnRotations(float headingRotations) {
 
     float targetWheelRots = headingRotations * TRACK_WIDTH/WHEEL_DIAMETER;
 
-    leftMotor.tune_vel_pid(7.0f, 0.0f, 0.005f);
-    rightMotor.tune_vel_pid(7.0f, 0.0f, 0.005f);
+    leftMotor.tune_vel_pid(6.5f, 0.0f, 0.005f);
+    rightMotor.tune_vel_pid(6.5f, 0.0f, 0.005f);
 
     leftMotor.write_rpm(30);
     rightMotor.write_rpm(30);
@@ -100,8 +100,8 @@ void stopRobot() {
 
 void resetTune(){
 
-    leftMotor.tune_vel_pid(6.5f, 0.6f, 0.004f);
-    rightMotor.tune_vel_pid(6.5f, 0.6f, 0.004f);
+    leftMotor.tune_vel_pid(6.5f, 2.0f, 0.004f);
+    rightMotor.tune_vel_pid(6.5f, 2.0f, 0.004f);
 }
 
 void setup() {
