@@ -100,8 +100,8 @@ void stopRobot() {
 
 void resetTune(){
 
-    leftMotor.tune_vel_pid(6.5f, 2.0f, 0.004f);
-    rightMotor.tune_vel_pid(6.5f, 2.0f, 0.004f);
+    leftMotor.tune_vel_pid(6.5f, 2.0f, 0.008f);
+    rightMotor.tune_vel_pid(6.5f, 2.0f, 0.008f);
 }
 
 void setup() {
