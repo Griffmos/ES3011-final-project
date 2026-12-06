@@ -12,11 +12,19 @@ const float TRACK_WIDTH = 0.116;                     //mm, measured 0.116
 const float AT_TARGET_THRESHOLD = 0.01;             // meters
 const float AT_ANGLE_THRESHOLD = 0.01;              //rots
 
+const float maxRPM = 80.0;
+
 const float targetPos = 1.0;                        // meters
-const float targetRPM = 80.0;
+float targetRPM = 40.0;
 const float targetRotations = 0.5;                   //rotations for 180 deg turn
 
 const unsigned long PRINT_DELAY = 20;               // ms
+
+const long rampTime = 1000;                          // ms
+const float initRampRPM = 10;
+bool rampingDown = false;
+unsigned long startRampTime = 0;
+
 
 float currentPos = 0.0;
 bool completedRotation = false;
@@ -42,15 +50,18 @@ void turnRotations(float headingRotations) {
     float lRots = 0;
     float rRots = 0; 
 
+    bool lGood = false;
+    bool rGood= false;
+
     float targetWheelRots = headingRotations * TRACK_WIDTH/WHEEL_DIAMETER;
 
-    leftMotor.tune_vel_pid(7.0f, 0.0f, 0.05f);
-    rightMotor.tune_vel_pid(7.0f, 0.0f, 0.05f);
+    leftMotor.tune_vel_pid(6.5f, 0.0f, 0.005f);
+    rightMotor.tune_vel_pid(6.5f, 0.0f, 0.005f);
 
     leftMotor.write_rpm(30);
     rightMotor.write_rpm(30);
 
-    while (fabs(lRots - targetWheelRots) > AT_ANGLE_THRESHOLD || fabs(rRots - targetWheelRots) > AT_ANGLE_THRESHOLD ){
+    while (!lGood && !rGood){
         unsigned long now = millis();
         float dt = (now - lastLoopTime) / 1000.0f;   // seconds
         lastLoopTime = now;
@@ -58,11 +69,13 @@ void turnRotations(float headingRotations) {
         float lRPM = leftMotor.read_feedback();
         float rRPM = rightMotor.read_feedback();
 
-        if (fabs(lRots - targetWheelRots) <= AT_ANGLE_THRESHOLD ){
+        if (targetWheelRots - lRots  <= AT_ANGLE_THRESHOLD ){
             leftMotor.write_rpm(0);
+            lGood = true;
         }
-        if (fabs(rRots - targetWheelRots) <= AT_ANGLE_THRESHOLD) {
+        if (targetWheelRots - rRots <= AT_ANGLE_THRESHOLD) {
             rightMotor.write_rpm(0);
+            rGood = true;
         }
 
         lRots = lRots += lRPM/60.0f * dt; 
@@ -87,8 +100,8 @@ void stopRobot() {
 
 void resetTune(){
 
-    leftMotor.tune_vel_pid(15.0f, 9.0f, 0.05f);
-    rightMotor.tune_vel_pid(15.0f, 9.0f, 0.05f);
+    leftMotor.tune_vel_pid(6.5f, 2.0f, 0.004f);
+    rightMotor.tune_vel_pid(6.5f, 2.0f, 0.004f);
 }
 
 void setup() {
@@ -107,6 +120,8 @@ void setup() {
     setDesiredRobotVel();
     lastLoopTime = millis();
     lastPrintTime = millis();
+
+    startRampTime = millis();
 }
 
 void printOuts(float lRPM, float rRPM) {
@@ -133,6 +148,7 @@ void serialPlot(float lRPM, float rRPM){
     
 }
 
+
 void loop() {
     unsigned long now = millis();
     float dt = (now - lastLoopTime) / 1000.0f;   // seconds
@@ -148,9 +164,12 @@ void loop() {
     if (!atTarget && currentPos >= targetPos - AT_TARGET_THRESHOLD) {
         stopRobot();
         atTarget = true;
+
     }
 
     if (atTarget && !completedRotation){
+        rampingDown = false;
+
         turnRotations(targetRotations);
         completedRotation=true;
 
@@ -160,8 +179,49 @@ void loop() {
 
         setDesiredRobotVel();
 
+        startRampTime = millis();
+
 
     }
+    else if (atTarget && completedRotation){
+        stopRobot();
+
+    }
+    else{
+        // ramping
+        if ((now - startRampTime) < rampTime){
+
+            if (rampingDown){
+                targetRPM = (maxRPM - initRampRPM) * (rampTime - (now - startRampTime))/rampTime + initRampRPM;
+
+            }
+            else{
+                targetRPM = (maxRPM - initRampRPM) * (now - startRampTime)/rampTime + initRampRPM;
+            }
+
+            setDesiredRobotVel();
+        }else{
+            if (rampingDown){
+                targetRPM = initRampRPM;
+            }
+            else{
+                targetRPM = maxRPM;
+            }
+            setDesiredRobotVel();
+        }
+    }
+
+
+
+
+    // trigger ramping down
+    if (currentPos > 0.85 * targetPos && !rampingDown){
+
+        startRampTime = now;
+        rampingDown = true;
+    }
+
+
 
     if (now - lastPrintTime >= PRINT_DELAY) {
         // printOuts(lRPM, rRPM);
