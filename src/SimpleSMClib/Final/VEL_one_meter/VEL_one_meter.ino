@@ -20,7 +20,11 @@ const float targetRotations = 0.5;                   //rotations for 180 deg tur
 
 const unsigned long PRINT_DELAY = 20;               // ms
 
-const float rampDistance = 0.25;
+const long rampTime = 1000;                          // ms
+const float initRampRPM = 10;
+bool rampingDown = false;
+unsigned long startRampTime = 0;
+
 
 float currentPos = 0.0;
 bool completedRotation = false;
@@ -46,15 +50,18 @@ void turnRotations(float headingRotations) {
     float lRots = 0;
     float rRots = 0; 
 
+    bool lGood = false;
+    bool rGood= false;
+
     float targetWheelRots = headingRotations * TRACK_WIDTH/WHEEL_DIAMETER;
 
-    leftMotor.tune_vel_pid(7+.0f, 0.0f, 0.05f);
-    rightMotor.tune_vel_pid(7.0f, 0.0f, 0.05f);
+    leftMotor.tune_vel_pid(7.0f, 0.0f, 0.005f);
+    rightMotor.tune_vel_pid(7.0f, 0.0f, 0.005f);
 
     leftMotor.write_rpm(30);
     rightMotor.write_rpm(30);
 
-    while (fabs(lRots - targetWheelRots) > AT_ANGLE_THRESHOLD || fabs(rRots - targetWheelRots) > AT_ANGLE_THRESHOLD ){
+    while (!lGood && !rGood){
         unsigned long now = millis();
         float dt = (now - lastLoopTime) / 1000.0f;   // seconds
         lastLoopTime = now;
@@ -62,11 +69,13 @@ void turnRotations(float headingRotations) {
         float lRPM = leftMotor.read_feedback();
         float rRPM = rightMotor.read_feedback();
 
-        if (fabs(lRots - targetWheelRots) <= AT_ANGLE_THRESHOLD ){
+        if (targetWheelRots - lRots  <= AT_ANGLE_THRESHOLD ){
             leftMotor.write_rpm(0);
+            lGood = true;
         }
-        if (fabs(rRots - targetWheelRots) <= AT_ANGLE_THRESHOLD) {
+        if (targetWheelRots - rRots <= AT_ANGLE_THRESHOLD) {
             rightMotor.write_rpm(0);
+            rGood = true;
         }
 
         lRots = lRots += lRPM/60.0f * dt; 
@@ -91,8 +100,8 @@ void stopRobot() {
 
 void resetTune(){
 
-    leftMotor.tune_vel_pid(12.0f, 0.0f, 0.0f);
-    rightMotor.tune_vel_pid(12.0f, 0.0f, 0.0f);
+    leftMotor.tune_vel_pid(6.5f, 0.6f, 0.004f);
+    rightMotor.tune_vel_pid(6.5f, 0.6f, 0.004f);
 }
 
 void setup() {
@@ -111,6 +120,8 @@ void setup() {
     setDesiredRobotVel();
     lastLoopTime = millis();
     lastPrintTime = millis();
+
+    startRampTime = millis();
 }
 
 void printOuts(float lRPM, float rRPM) {
@@ -137,6 +148,7 @@ void serialPlot(float lRPM, float rRPM){
     
 }
 
+
 void loop() {
     unsigned long now = millis();
     float dt = (now - lastLoopTime) / 1000.0f;   // seconds
@@ -156,6 +168,8 @@ void loop() {
     }
 
     if (atTarget && !completedRotation){
+        rampingDown = false;
+
         turnRotations(targetRotations);
         completedRotation=true;
 
@@ -165,30 +179,46 @@ void loop() {
 
         setDesiredRobotVel();
 
+        startRampTime = millis();
+
 
     }
     else if (atTarget && completedRotation){
         stopRobot();
 
     }
+    else{
+        // ramping
+        if ((now - startRampTime) < rampTime){
 
+            if (rampingDown){
+                targetRPM = (maxRPM - initRampRPM) * (rampTime - (now - startRampTime))/rampTime + initRampRPM;
 
-    // ramping up
-    if (currentPos < rampDistance){
+            }
+            else{
+                targetRPM = (maxRPM - initRampRPM) * (now - startRampTime)/rampTime + initRampRPM;
+            }
 
-        Serial.println("HERE");
-
-        targetRPM = maxRPM * currentPos/rampDistance + 40;
-
-        setDesiredRobotVel();
+            setDesiredRobotVel();
+        }else{
+            if (rampingDown){
+                targetRPM = initRampRPM;
+            }
+            else{
+                targetRPM = maxRPM;
+            }
+            setDesiredRobotVel();
+        }
     }
 
-    // ramping down
-    else if (currentPos > (targetPos - rampDistance)){
 
-        targetRPM = maxRPM * (targetPos - currentPos)/rampDistance;
 
-        setDesiredRobotVel();
+
+    // trigger ramping down
+    if (currentPos > 0.85 * targetPos && !rampingDown){
+
+        startRampTime = now;
+        rampingDown = true;
     }
 
 
