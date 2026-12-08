@@ -10,11 +10,11 @@ SimpleSmartMotor rightMotor(Wire,0x0B); // Declare rightMotor object
 //make changing PID gains not re-home
 
 const float WHEEL_DIAMETER = 0.070;
-const float TRACK_WIDTH = 0.135; //mm, measured 0.116
+const float TRACK_WIDTH = 0.123; //mm, measured 0.116
 
 
 const float AT_POS_THRESHOLD = 25;
-const float OFF_ANGLE_THRESHOLD = 75; //encoder units
+const float OFF_ANGLE_THRESHOLD = 100; //encoder units
 const float OFF_ANGLE_MOVEMENT_FACTOR = 200; //encoder units
 
 float targetDist = 1; //meters
@@ -24,13 +24,13 @@ float targetPosR = 0;
 
 float POST_ROTATION_DELTA_OFFSET = 0;
 
-float LK_P = 0.25;
-float LK_I = 0.0075;
-float LK_D = 0.015;
+float LK_P = 0.05;
+float LK_I = 0.0055;
+float LK_D = 0.011;
 
-float RK_P = 0.15;
-float RK_I = 0.0125;
-float RK_D = 0.000;
+float RK_P = 0.05;
+float RK_I = 0.0055;
+float RK_D = 0.008;
 
 
 
@@ -90,8 +90,8 @@ void rotateDegrees(float degrees){
     float desiredRPos = distanceToDegrees(wheelDist);
 
     //undo integral windup and custom tune
-    leftMotor.tune_pos_pid(0.5, 0.05, 0.1); //  Set position controller gains
-    rightMotor.tune_pos_pid(0.5,0.05, 0.1); //  Set position controller gains
+    leftMotor.tune_pos_pid(0.3, 0.07, 0.0); //  Set position controller gains
+    rightMotor.tune_pos_pid(0.3,0.07, 0.0); //  Set position controller gains
 
 
     leftMotor.write_angle(desiredLPos);
@@ -102,6 +102,17 @@ void rotateDegrees(float degrees){
          || fabs(rightMotor.read_feedback() - desiredRPos) > AT_POS_THRESHOLD){
          
     }
+
+    leftMotor.home();
+    rightMotor.home();
+
+    leftMotor.tune_pos_pid(0.3, 0.07, 0.0); //  Set position controller gains
+    rightMotor.tune_pos_pid(0.3,0.07, 0.0); //  Set position controller gains
+
+    leftMotor.write_angle(100);
+    rightMotor.write_angle(-100);
+
+    delay(2000);
 }
 
 void resetTune(){
@@ -182,9 +193,12 @@ void loop() {
                 leftMotor.home();
                 rightMotor.home();
                 
-                resetTune();
-                targetPosL = targetDist;
-                targetPosR = targetDist;
+                
+                leftMotor.tune_pos_pid(0.05, 0.035, 0.011); //  Set position controller gains
+                rightMotor.tune_pos_pid(0.05,0.04, 0.008); //  Set position controller gains
+
+                targetPosL = targetDist - degreesToDistance(100);
+                targetPosR = targetDist - degreesToDistance(100);;
 
                 setDesiredRobotPos(targetPosL, targetPosR);
             }
