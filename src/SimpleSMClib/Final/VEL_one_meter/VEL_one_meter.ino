@@ -7,7 +7,7 @@ SimpleSmartMotor rightMotor(Wire, 0x0B);
 
 const float WHEEL_DIAMETER = 0.070;                 // meters
 const float WHEEL_CIRCUMFERENCE = WHEEL_DIAMETER * M_PI;
-const float TRACK_WIDTH = 0.116;                     //mm, measured 0.116
+const float TRACK_WIDTH = 0.113;                     //mm, measured 0.116
 
 const float AT_TARGET_THRESHOLD = 0.01;             // meters
 const float AT_ANGLE_THRESHOLD = 0.01;              //rots
@@ -15,12 +15,12 @@ const float AT_ANGLE_THRESHOLD = 0.01;              //rots
 const float maxRPM = 80.0;
 
 const float targetPos = 1.0;                        // meters
-float targetRPM = 40.0;
+float targetRPM = 10.0;
 const float targetRotations = 0.5;                   //rotations for 180 deg turn
 
 const unsigned long PRINT_DELAY = 20;               // ms
 
-const long rampTime = 1000;                          // ms
+const long rampTime = 750;                          // ms
 const float initRampRPM = 10;
 bool rampingDown = false;
 unsigned long startRampTime = 0;
@@ -100,8 +100,8 @@ void stopRobot() {
 
 void resetTune(){
 
-    leftMotor.tune_vel_pid(6.5f, 2.0f, 0.008f);
-    rightMotor.tune_vel_pid(6.5f, 2.0f, 0.008f);
+    leftMotor.tune_vel_pid(6.0f, 3.0f, 0.008f);
+    rightMotor.tune_vel_pid(6.0f, 3.0f, 0.008f);
 }
 
 void setup() {
@@ -215,7 +215,7 @@ void loop() {
 
 
     // trigger ramping down
-    if (currentPos > 0.85 * targetPos && !rampingDown){
+    if (currentPos > 0.90 * targetPos && !rampingDown){
 
         startRampTime = now;
         rampingDown = true;

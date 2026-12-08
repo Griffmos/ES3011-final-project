@@ -26,7 +26,7 @@ float POST_ROTATION_DELTA_OFFSET = 0;
 
 float LK_P = 0.05;
 float LK_I = 0.0055;
-float LK_D = 0.011;
+float LK_D = 0.008;
 
 float RK_P = 0.05;
 float RK_I = 0.0055;
